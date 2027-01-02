@@ -1,7 +1,15 @@
-
+import ctypes
 import subprocess
 import json
 
+
+def is_admin():
+    """Check whether the program is running as administrator."""
+
+    try:
+        return ctypes.windll.shell32.IsUserAnAdmin() != 0
+    except Exception:
+        return False
 
 def run_powershell(command):
     """Execute a PowerShell command and return its output."""
@@ -51,14 +59,15 @@ def get_firewall_rules(limit=20):
     """Retrieve readable Windows Firewall rules."""
 
     command = """
+    $limit = %d
     Get-NetFirewallRule |
-    Select-Object -First 20 DisplayName,
+    Select-Object -First $limit Name, DisplayName,
     @{Name='Enabled';Expression={$_.Enabled.ToString()}},
     @{Name='Direction';Expression={$_.Direction.ToString()}},
     @{Name='Action';Expression={$_.Action.ToString()}},
     @{Name='Profile';Expression={$_.Profile.ToString()}} |
     ConvertTo-Json -Compress
-    """
+    """ % limit
 
     output = run_powershell(command)
 
@@ -102,6 +111,36 @@ def search_firewall_rules(search_term):
         rules = [rules]
 
     return rules
+
+
+def get_firewall_rule_by_id(rule_id):
+    """Retrieve a firewall rule using its exact internal ID."""
+
+    safe_id = rule_id.replace("'", "''")
+
+    command = """
+    Get-NetFirewallRule -Name '__RULE_ID__' -ErrorAction SilentlyContinue |
+    Select-Object Name, DisplayName,
+    @{Name='Enabled';Expression={$_.Enabled.ToString()}},
+    @{Name='Direction';Expression={$_.Direction.ToString()}},
+    @{Name='Action';Expression={$_.Action.ToString()}} |
+    ConvertTo-Json -Compress
+    """
+
+    command = command.replace("__RULE_ID__", safe_id)
+
+    output = run_powershell(command)
+
+    if not output:
+        return None
+
+    result = json.loads(output)
+
+    if isinstance(result, list):
+        return result[0] if result else None
+
+    return result
+
 
 def change_firewall_rule(rule_id, enabled):
     """Enable or disable a firewall rule using its unique ID."""
